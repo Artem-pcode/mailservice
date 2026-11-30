@@ -185,3 +185,45 @@ def get_current_steamguard_code(messages: list[MailMessage]) -> str | None:
         return None
 
     return result['code']
+
+
+_CODE_TYPES = {
+    "CAccountRecoveryCodeEmail": "Код для смены почты",
+    "CHelpRequestEmailValidation": "Код для обращения в службу поддержки",
+}
+
+
+def find_all_codes(messages: list[MailMessage]) -> list[dict]:
+    """
+    Общий список кодов из писем Steam разных типов.
+    Тип письма берётся из заголовка x-steam-message-type.
+    """
+    results = []
+    for msg in messages:
+        if "steampowered.com" not in msg.from_:
+            continue
+        if not _dkim_passed(msg):
+            continue
+
+        code_type = _CODE_TYPES.get(_get_message_type(msg))
+        if code_type is None:
+            continue
+
+        text = msg.text or msg.html or ""
+
+        match = re.search(r'(?<!\S)([A-Z0-9]{5})(?!\S)', text)
+        if match:
+            code = match.group(1)
+            if not re.search(r'https?://[^\s]*' + re.escape(code), text):
+                results.append({
+                    'code': code,
+                    'type': code_type,
+                    'date': msg.date,
+                    'time_ago': _get_time_ago(msg.date),
+                })
+
+    results.sort(
+        key=lambda x: x['date'] or datetime.min.replace(tzinfo=timezone.utc),
+        reverse=True,
+    )
+    return results

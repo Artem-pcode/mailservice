@@ -18,8 +18,9 @@ from app.security import (
     hash_request_password
 )
 from app.services.imap_client import fetch_messages
+
 from app.services.matcher import (
-    find_all_recovery_codes,
+    find_all_codes,
     get_current_steamguard_code,
 )
 
@@ -151,7 +152,7 @@ async def dashboard(request: Request, account: MailAccount = Depends(get_current
         "dashboard.html",
         {
             "email": account.email,
-            "recovery_codes": find_all_recovery_codes(messages),
+            "codes": find_all_codes(messages),
             "steamguard_code": get_current_steamguard_code(messages),
         },
     )

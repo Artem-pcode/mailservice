@@ -135,22 +135,24 @@
         {% endif %}
     </div>
 
-    <h2>Коды для смены почты</h2>
-    {% if recovery_codes %}
+    <h2>Коды</h2>
+    {% if codes %}
     <table>
         <tr>
+            <th>Тип</th>
             <th>Код</th>
             <th>Получено</th>
         </tr>
-        {% for item in recovery_codes %}
+        {% for item in codes %}
         <tr>
+            <td>{{ item.type }}</td>
             <td><code>{{ item.code }}</code></td>
             <td>{{ item.time_ago }}</td>
         </tr>
         {% endfor %}
     </table>
     {% else %}
-    <div class="empty">Кодов для смены почты не найдено</div>
+    <div class="empty">Кодов не найдено</div>
     {% endif %}
 </body>
 
