@@ -188,8 +188,9 @@ def get_current_steamguard_code(messages: list[MailMessage]) -> str | None:
 
 
 _CODE_TYPES = {
-    "CAccountRecoveryCodeEmail": "Код для смены почты",
+    "CAccountRecoveryCodeEmail": "Код для смены почты или пароля",
     "CHelpRequestEmailValidation": "Код для обращения в службу поддержки",
+    "CAuthenticatorAdd": "Код на добавление аутентификатора"
 }
 
 
