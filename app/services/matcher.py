@@ -2,6 +2,12 @@ import re
 from datetime import datetime, timezone
 from imap_tools import MailMessage
 
+try:
+    from bs4 import BeautifulSoup
+except ImportError:
+    BeautifulSoup = None
+
+import html as _htmlmod
 
 def _get_message_type(msg: MailMessage) -> str:
     return msg.headers.get("x-steam-message-type", ("",))[0]
@@ -193,8 +199,53 @@ _CODE_TYPES = {
     "CAuthenticatorAdd": "Код на добавление аутентификатора"
 }
 
+_TAG_RE = re.compile(r'<[a-zA-Z][^>]*>')
+_WS_RE  = re.compile(r'[ \t\r\f\v]+')
+_NL_RE  = re.compile(r'\n\s*\n+')
 
-def find_all_codes(messages: list[MailMessage]) -> list[dict]:
+
+def _looks_like_html(s: str) -> bool:
+    return bool(s) and bool(_TAG_RE.search(s))
+
+
+def _html_to_text(html: str) -> str:
+    """Универсально: HTML -> видимый текст (без DOCTYPE, script/style/href)."""
+    if not html:
+        return ""
+
+    if BeautifulSoup is not None:
+        soup = BeautifulSoup(html, "html.parser")
+        for tag in soup(["script", "style", "noscript"]):
+            tag.decompose()
+        text = soup.get_text(separator="\n")
+    else:
+        # Fallback без зависимостей
+        cleaned = re.sub(r'(?is)<(script|style|noscript)[^>]*>.*?</\1>', ' ', html)
+        cleaned = re.sub(r'(?is)<!DOCTYPE[^>]*>', ' ', cleaned)   # убирает XHTML из DOCTYPE
+        cleaned = re.sub(r'(?is)<!--.*?-->', ' ', cleaned)
+        cleaned = re.sub(r'(?is)<[^>]+>', '\n', cleaned)
+        text = _htmlmod.unescape(cleaned)
+
+    text = _WS_RE.sub(' ', text)
+    text = _NL_RE.sub('\n', text)
+    return text.strip()
+
+
+def _extract_searchable_text(msg) -> str:
+    """
+    Берём text-часть, если она есть; иначе html → текст.
+    Если text сам содержит разметку (бывает), тоже конвертим.
+    """
+    for candidate in (msg.text, msg.html):
+        if not candidate or not candidate.strip():
+            continue
+        if _looks_like_html(candidate):
+            return _html_to_text(candidate)
+        return candidate
+    return ""
+
+
+def find_all_codes(messages: list) -> list[dict]:
     """
     Общий список кодов из писем Steam разных типов.
     Тип письма берётся из заголовка x-steam-message-type.
@@ -210,11 +261,14 @@ def find_all_codes(messages: list[MailMessage]) -> list[dict]:
         if code_type is None:
             continue
 
-        text = msg.text or msg.html or ""
+        text = _extract_searchable_text(msg)
+        if not text:
+            continue
 
         match = re.search(r'(?<!\S)([A-Z0-9]{5})(?!\S)', text)
         if match:
             code = match.group(1)
+            # на всякий случай: код не должен быть частью ссылки в видимом тексте
             if not re.search(r'https?://[^\s]*' + re.escape(code), text):
                 results.append({
                     'code': code,
